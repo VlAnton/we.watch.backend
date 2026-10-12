@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { integer, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core'
 
 export const users = sqliteTable('users', {
   id: integer('id').primaryKey({ autoIncrement: true }),
@@ -12,5 +12,54 @@ export const users = sqliteTable('users', {
   createdAt: text('created_at').default(sql`(CURRENT_TIMESTAMP)`)
 })
 
+export const rooms = sqliteTable('rooms', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull(),
+  code: text('code').notNull().unique(),
+  createdBy: integer('created_by')
+    .notNull()
+    .references(() => users.id),
+  createdAt: text('created_at').default(sql`(CURRENT_TIMESTAMP)`)
+})
+
+export const roomMembers = sqliteTable(
+  'room_members',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    roomId: integer('room_id')
+      .notNull()
+      .references(() => rooms.id, { onDelete: 'cascade' }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    joinedAt: text('joined_at').default(sql`(CURRENT_TIMESTAMP)`)
+  },
+  (table) => [unique().on(table.roomId, table.userId)]
+)
+
+export const watchlist = sqliteTable(
+  'watchlist',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    roomId: integer('room_id')
+      .notNull()
+      .references(() => rooms.id, { onDelete: 'cascade' }),
+    movieId: integer('movie_id').notNull(), // ID фильма из TMDB
+    title: text('title').notNull(),
+    posterPath: text('poster_path'),
+    addedBy: integer('added_by')
+      .notNull()
+      .references(() => users.id),
+    status: text('status', { enum: ['to_watch', 'watched'] })
+      .notNull()
+      .default('to_watch'),
+    createdAt: text('created_at').default(sql`(CURRENT_TIMESTAMP)`)
+  },
+  (table) => [unique().on(table.roomId, table.movieId)]
+)
+
 export type User = typeof users.$inferSelect
 export type NewUser = typeof users.$inferInsert
+
+export type Room = typeof rooms.$inferSelect
+export type WatchlistItem = typeof watchlist.$inferSelect

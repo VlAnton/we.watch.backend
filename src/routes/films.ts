@@ -1,28 +1,29 @@
 import { FastifyInstance, FastifyPluginOptions } from 'fastify'
 
-import { getFilmDetails, searchFilms } from '#services/kinopoisk.service.js'
+import { getFilmDetails, searchFilms } from '#services/tmdb.service.js'
 
 export async function filmsRoutes(fastify: FastifyInstance, _opts: FastifyPluginOptions) {
   fastify.addHook('preHandler', fastify.authenticate)
 
   fastify.get<{
     Querystring: {
-      keyword?: string
+      query?: string
+
       page?: string
     }
   }>('/search', async (request, reply) => {
     const currentUser = request.user
     fastify.log.info(`Запрос фильмов от пользователя ${currentUser.id}`)
 
-    const { keyword } = request.query
-    if (!keyword) {
-      return reply.code(400).send({ error: 'Параметр keyword обязателен' })
+    const { query } = request.query
+    if (!query) {
+      return reply.code(400).send({ error: 'Параметр query обязателен' })
     }
 
     const page = request.query.page ? parseInt(request.query.page, 10) : 1
 
     try {
-      const films = await searchFilms(keyword, page)
+      const films = await searchFilms(query, page)
       return reply.code(200).send(films)
     } catch (error) {
       fastify.log.error(error)
@@ -32,16 +33,16 @@ export async function filmsRoutes(fastify: FastifyInstance, _opts: FastifyPlugin
 
   fastify.get<{
     Params: {
-      id?: string
+      movie_id?: string
     }
-  }>('/:id', async (request, reply) => {
-    const { id } = request.params
-    if (!id) {
-      return reply.code(400).send({ error: 'Параметр id обязателен' })
+  }>('/:movie_id', async (request, reply) => {
+    const { movie_id } = request.params
+    if (!movie_id) {
+      return reply.code(400).send({ error: 'Параметр movie_id обязателен' })
     }
 
     try {
-      const film = await getFilmDetails(parseInt(id, 10))
+      const film = await getFilmDetails(parseInt(movie_id, 10))
       return reply.code(200).send(film)
     } catch (error) {
       fastify.log.error(error)

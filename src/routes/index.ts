@@ -6,6 +6,6 @@ import { roomsRoutes } from './rooms.js'
 
 export async function apiRouter(fastify: FastifyInstance) {
   await fastify.register(filmsRoutes, { prefix: '/films' })
-  await fastify.register(roomsRoutes, { prefix: '/rooms' })
   await fastify.register(authRoutes, { prefix: '/auth' })
+  await fastify.register(roomsRoutes, { prefix: '/rooms' })
 }

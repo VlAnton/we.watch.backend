@@ -2,26 +2,50 @@ import { FastifyInstance } from 'fastify'
 import { Server, Socket } from 'socket.io'
 
 import { config } from '#config/env.js'
+import { isUserInRoom } from '#services/room.service.js'
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    io: Server
+  }
+}
 
 export async function socketPlugin(fastify: FastifyInstance) {
   const io = new Server(fastify.server, {
     cors: {
       origin: config.CORS_ORIGIN,
-      methods: ['GET', 'POST']
+      credentials: true
+    }
+  })
+
+  io.use((socket: Socket, next) => {
+    const token =
+      socket.handshake.auth?.token ||
+      socket.handshake.headers?.authorization?.replace('Bearer ', '')
+
+    if (!token) {
+      return next(new Error('Требуется токен авторизации'))
+    }
+
+    try {
+      const decoded = fastify.jwt.verify<{ id: number; role: 'user' | 'admin' }>(token)
+      socket.data.user = decoded
+      next()
+    } catch {
+      next(new Error('Невалидный токен'))
     }
   })
 
   io.on('connection', (socket: Socket) => {
-    fastify.log.info(`Клиент подключен: ${socket.id}`)
+    const user = socket.data.user
 
-    // Обработка подключения пользователя к комнате пары
-    socket.on('join_room_room', (pairId: string) => {
-      socket.join(`room_${pairId}`)
-      fastify.log.info(`Сокет ${socket.id} вошел в комнату room_${pairId}`)
-    })
-
-    socket.on('disconnect', () => {
-      fastify.log.info(`Клиент отключен: ${socket.id}`)
+    socket.on('join_room', (roomId: number) => {
+      if (isUserInRoom(user.id, Number(roomId))) {
+        socket.join(`room_${roomId}`)
+        fastify.log.info(`Пользователь ${user.id} присоединился к сокету room_${roomId}`)
+      } else {
+        socket.emit('error', 'Нет доступа к комнате')
+      }
     })
   })
 

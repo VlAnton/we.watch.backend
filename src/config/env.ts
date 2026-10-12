@@ -8,10 +8,10 @@ const envSchema = z.object({
   PORT: z.coerce.number().default(3000),
   HOST: z.string().default('127.0.0.1'),
   CORS_ORIGIN: z.string().default('*'),
-  KINOPOISK_API_URL: z.url().default('https://kinopoiskapiunofficial.tech/api/v2.2'),
-  KINOPOISK_API_KEY: z
+  TMDB_API_URL: z.url().default('https://api.themoviedb.org/3'),
+  TMDB_API_READ_ACCESS_TOKEN: z
     .string()
-    .default('KINOPOISK_API_KEY обязателен для работы с фильмами'),
+    .default('TMDB_API_READ_ACCESS_TOKEN обязателен для работы с фильмами'),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET должен содержать минимум 32 символа')
 })
 
