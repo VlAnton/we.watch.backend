@@ -1,7 +1,9 @@
 import Fastify from 'fastify'
+
 import { config } from '#config/env.js'
+import { authPlugin } from '#plugins/auth.js'
 import { socketPlugin } from '#plugins/socket.js'
-import { apiRoutes } from '#routes/api.js'
+import { apiRouter } from '#routes/index.js'
 
 const isDev = config.NODE_ENV === 'development'
 
@@ -21,13 +23,10 @@ const app = Fastify({
 
 async function bootstrap() {
   try {
-    // 1. Подключаем WebSocket сервер на Socket.io
     await app.register(socketPlugin)
+    await app.register(authPlugin)
+    await app.register(apiRouter, { prefix: '/api' })
 
-    // 2. Подключаем роуты API с префиксом /api
-    await app.register(apiRoutes, { prefix: '/api' })
-
-    // 3. Запуск сервера с параметрами из env
     await app.listen({
       port: config.PORT,
       host: config.HOST

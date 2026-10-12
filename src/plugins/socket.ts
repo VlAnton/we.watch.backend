@@ -1,10 +1,12 @@
 import { FastifyInstance } from 'fastify'
 import { Server, Socket } from 'socket.io'
 
+import { config } from '#config/env.js'
+
 export async function socketPlugin(fastify: FastifyInstance) {
   const io = new Server(fastify.server, {
     cors: {
-      origin: '*',
+      origin: config.CORS_ORIGIN,
       methods: ['GET', 'POST']
     }
   })
@@ -13,9 +15,9 @@ export async function socketPlugin(fastify: FastifyInstance) {
     fastify.log.info(`Клиент подключен: ${socket.id}`)
 
     // Обработка подключения пользователя к комнате пары
-    socket.on('join_pair_room', (pairId: string) => {
-      socket.join(`pair_${pairId}`)
-      fastify.log.info(`Сокет ${socket.id} вошел в комнату pair_${pairId}`)
+    socket.on('join_room_room', (pairId: string) => {
+      socket.join(`room_${pairId}`)
+      fastify.log.info(`Сокет ${socket.id} вошел в комнату room_${pairId}`)
     })
 
     socket.on('disconnect', () => {

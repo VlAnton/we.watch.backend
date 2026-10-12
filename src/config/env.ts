@@ -11,7 +11,8 @@ const envSchema = z.object({
   KINOPOISK_API_URL: z.url().default('https://kinopoiskapiunofficial.tech/api/v2.2'),
   KINOPOISK_API_KEY: z
     .string()
-    .default('KINOPOISK_API_KEY обязателен для работы с фильмами')
+    .default('KINOPOISK_API_KEY обязателен для работы с фильмами'),
+  JWT_SECRET: z.string().min(32, 'JWT_SECRET должен содержать минимум 32 символа')
 })
 
 const parsed = envSchema.safeParse(process.env)
