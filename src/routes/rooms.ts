@@ -31,7 +31,7 @@ export async function roomsRoutes(fastify: FastifyInstance) {
     const parse = createRoomSchema.safeParse(request.body)
     if (!parse.success) return reply.code(400).send({ error: parse.error.issues })
 
-    const room = createRoom(request.user.id, parse.data.name)
+    const room = createRoom(request.user.id, parse.data.name.trim())
     return reply.code(201).send({ success: true, room })
   })
 
@@ -40,7 +40,7 @@ export async function roomsRoutes(fastify: FastifyInstance) {
     if (!parse.success) return reply.code(400).send({ error: parse.error.issues })
 
     try {
-      const room = joinRoomByCode(request.user.id, parse.data.code)
+      const room = joinRoomByCode(request.user.id, parse.data.code.trim())
       return reply.send({ success: true, room })
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (err: any) {
@@ -48,8 +48,12 @@ export async function roomsRoutes(fastify: FastifyInstance) {
     }
   })
 
-  fastify.get('/my', async (request) => {
-    const userRooms = getUserRooms(request.user.id)
+  fastify.get<{
+    Querystring: {
+      query?: string
+    }
+  }>('/my', async (request) => {
+    const userRooms = getUserRooms(request.user.id, request.query.query)
     return { rooms: userRooms }
   })
 

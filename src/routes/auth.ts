@@ -54,8 +54,7 @@ export async function authRoutes(fastify: FastifyInstance) {
 
     return reply.code(201).send({
       success: true,
-      user: newUser,
-      token
+      user: newUser
     })
   })
 
@@ -96,8 +95,7 @@ export async function authRoutes(fastify: FastifyInstance) {
         username: user.username,
         email: user.email,
         role: user.role
-      },
-      token
+      }
     })
   })
 
@@ -107,6 +105,7 @@ export async function authRoutes(fastify: FastifyInstance) {
 
   fastify.post('/logout', async (_request, reply) => {
     reply.clearCookie('token', { path: '/' })
+    console.log('User logged out, token cookie cleared')
     return reply.send({ success: true, message: 'Выход выполнен' })
   })
 }

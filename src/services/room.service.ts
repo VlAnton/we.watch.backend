@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 
-import { and, eq } from 'drizzle-orm'
+import { and, eq, like } from 'drizzle-orm'
 
 import { db } from '#db/index.js'
 import { roomMembers, rooms, users, watchlist } from '#db/schema.js'
@@ -42,7 +42,13 @@ export function joinRoomByCode(userId: number, code: string) {
   return room
 }
 
-export function getUserRooms(userId: number) {
+export function getUserRooms(userId: number, query: string = '') {
+  const trimmedQuery = query.trim()
+  const filters = [eq(roomMembers.userId, userId)]
+
+  if (trimmedQuery.length > 0) {
+    filters.push(like(rooms.name, `%${trimmedQuery}%`))
+  }
   return db
     .select({
       id: rooms.id,
@@ -52,7 +58,7 @@ export function getUserRooms(userId: number) {
     })
     .from(roomMembers)
     .innerJoin(rooms, eq(roomMembers.roomId, rooms.id))
-    .where(eq(roomMembers.userId, userId))
+    .where(and(...filters))
     .all()
 }
 

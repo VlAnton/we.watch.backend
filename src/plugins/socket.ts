@@ -18,6 +18,16 @@ export async function socketPlugin(fastify: FastifyInstance) {
     }
   })
 
+  const parseCookie = (cookieHeader?: string) => {
+    if (!cookieHeader) return {}
+    return Object.fromEntries(
+      cookieHeader.split('; ').map((c) => {
+        const [key, ...v] = c.split('=')
+        return [key, decodeURIComponent(v.join('='))]
+      })
+    )
+  }
+
   io.use((socket: Socket, next) => {
     const token =
       socket.handshake.auth?.token ||
@@ -33,6 +43,23 @@ export async function socketPlugin(fastify: FastifyInstance) {
       next()
     } catch {
       next(new Error('Невалидный токен'))
+    }
+  })
+
+  io.use((socket: Socket, next) => {
+    const cookies = parseCookie(socket.handshake.headers.cookie)
+    const token = cookies.token
+
+    if (!token) {
+      return next(new Error('Требуется авторизация (кука не найдена)'))
+    }
+
+    try {
+      const decoded = fastify.jwt.verify<{ id: number; role: 'user' | 'admin' }>(token)
+      socket.data.user = decoded
+      next()
+    } catch {
+      next(new Error('Невалидная сессия'))
     }
   })
 
