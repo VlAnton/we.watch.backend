@@ -26,7 +26,6 @@ async function tmdbFetch<T>(
 ): Promise<T> {
   const url = new URL(`${config.TMDB_API_URL}${endpoint}`)
 
-  // Добавляем переданные параметры (page, query, language и т.д.)
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined) {
       url.searchParams.set(key, String(value))

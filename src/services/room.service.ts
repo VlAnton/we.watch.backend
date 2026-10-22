@@ -82,7 +82,21 @@ export function addMovieToWatchlist(data: {
   return db.insert(watchlist).values(data).returning().get()
 }
 
-export function getRoomWatchlist(roomId: number) {
+export function getRoomDetails(roomId: number) {
+  return db
+    .select({
+      id: rooms.id,
+      name: rooms.name,
+      code: rooms.code,
+      createdAt: rooms.createdAt,
+      createdBy: rooms.createdBy
+    })
+    .from(rooms)
+    .where(eq(rooms.id, roomId))
+    .get()
+}
+
+export function getRoomWatchlist(roomId: number, query: string = '') {
   return db
     .select({
       id: watchlist.id,
@@ -96,6 +110,6 @@ export function getRoomWatchlist(roomId: number) {
     })
     .from(watchlist)
     .innerJoin(users, eq(watchlist.addedBy, users.id))
-    .where(eq(watchlist.roomId, roomId))
+    .where(and(eq(watchlist.roomId, roomId), eq(watchlist.title, query)))
     .all()
 }

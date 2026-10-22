@@ -1,13 +1,31 @@
 import { FastifyInstance, FastifyPluginOptions } from 'fastify'
+import z from 'zod'
 
-import { getFilmDetails, searchFilms } from '#services/tmdb.service.js'
+import {
+  getFilmDetails,
+  searchFilms,
+  TMDBSearchResponse,
+  TMDBTvShow
+} from '#services/tmdb.service.js'
+
+const getMovieSchema = z
+  .object({
+    id: z.number().int().positive(),
+    title: z.string().min(1),
+    poster_path: z.string().nullable().optional()
+  })
+  .transform((data) => ({
+    movieId: data.id,
+    title: data.title,
+    posterPath: data.poster_path ?? null
+  }))
 
 export async function filmsRoutes(fastify: FastifyInstance, _opts: FastifyPluginOptions) {
   fastify.addHook('preHandler', fastify.authenticate)
 
   fastify.get<{
     Querystring: {
-      query?: string
+      query: string
 
       page?: string
     }
@@ -15,16 +33,21 @@ export async function filmsRoutes(fastify: FastifyInstance, _opts: FastifyPlugin
     const currentUser = request.user
     fastify.log.info(`Запрос фильмов от пользователя ${currentUser.id}`)
 
-    const { query } = request.query
-    if (!query) {
-      return reply.code(400).send({ error: 'Параметр query обязателен' })
-    }
+    const { query, page } = request.query
+    const queryStr = query ?? 'a'
 
-    const page = request.query.page ? parseInt(request.query.page, 10) : 1
+    const pageN = page ? parseInt(page, 10) : 1
 
     try {
-      const films = await searchFilms(query, page)
-      return reply.code(200).send(films)
+      const films = (await searchFilms(queryStr, pageN)) as TMDBSearchResponse<TMDBTvShow>
+      const filmsFormatted = []
+      for (let i = 0; i <= films.results.length; i++) {
+        const parse = getMovieSchema.safeParse(films.results[i])
+        if (!parse.success) continue
+        filmsFormatted.push(parse.data)
+      }
+
+      return reply.code(200).send({ ...films, results: filmsFormatted })
     } catch (error) {
       fastify.log.error(error)
       return reply.code(500).send({ error: 'Ошибка при поиске фильмов' })

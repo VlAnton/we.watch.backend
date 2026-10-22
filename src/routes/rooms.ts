@@ -4,6 +4,7 @@ import { z } from 'zod'
 import {
   addMovieToWatchlist,
   createRoom,
+  getRoomDetails,
   getRoomWatchlist,
   getUserRooms,
   isUserInRoom,
@@ -57,18 +58,22 @@ export async function roomsRoutes(fastify: FastifyInstance) {
     return { rooms: userRooms }
   })
 
-  fastify.get<{ Params: { roomId: string } }>(
-    '/:roomId/watchlist',
-    async (request, reply) => {
-      const roomId = Number(request.params.roomId)
-      if (!isUserInRoom(request.user.id, roomId)) {
-        return reply.code(403).send({ error: 'Нет доступа к этой комнате' })
-      }
-
-      const items = getRoomWatchlist(roomId)
-      return { watchlist: items }
+  fastify.get<{
+    Params: { roomId: string }
+    Querystring: {
+      query?: string
     }
-  )
+  }>('/:roomId/watchlist', async (request, reply) => {
+    const roomId = Number(request.params.roomId)
+    const { query } = request.query
+    if (!isUserInRoom(request.user.id, roomId)) {
+      return reply.code(403).send({ error: 'Нет доступа к этой комнате' })
+    }
+
+    const watchlist = getRoomWatchlist(roomId, query)
+    const room = getRoomDetails(roomId)
+    return { room, watchlist }
+  })
 
   fastify.post<{ Params: { roomId: string } }>(
     '/:roomId/watchlist',
