@@ -51,9 +51,12 @@ async function tmdbFetch<T>(
 }
 
 export async function searchFilms(query: string, page = 1) {
-  return tmdbFetch('/search/movie', { query, page })
+  return tmdbFetch('/search/movie', { query, page, language: 'ru-RU' })
 }
 
 export async function getFilmDetails(movie_id: number) {
-  return tmdbFetch(`/movie/${movie_id}`)
+  return tmdbFetch(`/movie/${movie_id}`, {
+    language: 'ru-RU',
+    append_to_response: 'credits,release_dates'
+  })
 }

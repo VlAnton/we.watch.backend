@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm'
+import { relations, sql } from 'drizzle-orm'
 import { integer, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core'
 
 export const users = sqliteTable('users', {
@@ -57,6 +57,25 @@ export const watchlist = sqliteTable(
   },
   (table) => [unique().on(table.roomId, table.movieId)]
 )
+
+export const roomsRelations = relations(rooms, ({ many }) => ({
+  members: many(roomMembers),
+  watchlist: many(watchlist)
+}))
+
+export const roomMembersRelations = relations(roomMembers, ({ one }) => ({
+  room: one(rooms, {
+    fields: [roomMembers.roomId],
+    references: [rooms.id]
+  })
+}))
+
+export const watchlistRelations = relations(watchlist, ({ one }) => ({
+  room: one(rooms, {
+    fields: [watchlist.roomId],
+    references: [rooms.id]
+  })
+}))
 
 export type User = typeof users.$inferSelect
 export type NewUser = typeof users.$inferInsert

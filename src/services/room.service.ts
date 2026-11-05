@@ -1,9 +1,9 @@
 import { randomBytes } from 'node:crypto'
 
-import { and, eq, like } from 'drizzle-orm'
+import { and, eq, like, sql } from 'drizzle-orm'
 
 import { db } from '#db/index.js'
-import { roomMembers, rooms, users, watchlist } from '#db/schema.js'
+import { roomMembers, rooms, watchlist } from '#db/schema.js'
 
 function generateInviteCode(): string {
   return `W-${randomBytes(3).toString('hex').toUpperCase()}`
@@ -82,6 +82,49 @@ export function addMovieToWatchlist(data: {
   return db.insert(watchlist).values(data).returning().get()
 }
 
+export function removeMovieFromWatchlist(roomId: number, movieId: number) {
+  const [deletedItem] = db
+    .delete(watchlist)
+    .where(and(eq(watchlist.roomId, roomId), eq(watchlist.movieId, movieId)))
+    .returning()
+    .all()
+
+  return deletedItem ?? null
+}
+
+export function getUserRoomsWithMovies(userId: number, query: string = '') {
+  const trimmed = query.trim()
+
+  return db.query.rooms
+    .findMany({
+      where: (r, { and, like }) => {
+        // Подзапрос: выбираем только те комнаты, где текущий пользователь состоит в room_members
+        const isMember = sql`${r.id} IN (
+        SELECT room_id FROM room_members WHERE user_id = ${userId}
+      )`
+
+        if (trimmed.length > 0) {
+          return and(isMember, like(r.name, `%${trimmed}%`))
+        }
+
+        return isMember
+      },
+      with: {
+        watchlist: {
+          columns: {
+            id: true,
+            movieId: true, // TMDB ID фильма
+            title: true,
+            posterPath: true,
+            status: true,
+            createdAt: true
+          }
+        }
+      }
+    })
+    .sync() // .sync() для синхронного драйвера better-sqlite3
+}
+
 export function getRoomDetails(roomId: number) {
   return db
     .select({
@@ -105,11 +148,9 @@ export function getRoomWatchlist(roomId: number, query: string = '') {
       posterPath: watchlist.posterPath,
       status: watchlist.status,
       addedBy: watchlist.addedBy,
-      addedByUsername: users.username,
       createdAt: watchlist.createdAt
     })
     .from(watchlist)
-    .innerJoin(users, eq(watchlist.addedBy, users.id))
-    .where(and(eq(watchlist.roomId, roomId), eq(watchlist.title, query)))
+    .where(and(eq(watchlist.roomId, roomId), like(watchlist.title, `%${query}%`)))
     .all()
 }
