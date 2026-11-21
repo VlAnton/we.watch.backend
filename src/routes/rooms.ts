@@ -4,6 +4,7 @@ import { z } from 'zod'
 import {
   addMovieToWatchlist,
   createRoom,
+  deleteRoom,
   getRoomDetails,
   getRoomWatchlist,
   getUserRooms,
@@ -36,6 +37,35 @@ export async function roomsRoutes(fastify: FastifyInstance) {
 
     const room = createRoom(request.user.id, parse.data.name.trim())
     return reply.code(201).send({ success: true, room })
+  })
+
+  fastify.delete<{ Params: { roomId: string } }>('/:roomId', async (request, reply) => {
+    const roomId = parseInt(request.params.roomId, 10)
+
+    if (isNaN(roomId)) {
+      return reply.code(400).send({ error: 'Некорректный идентификатор комнаты' })
+    }
+
+    const result = deleteRoom(roomId, request.user.id)
+
+    if (result.status === 'not_found') {
+      return reply.code(404).send({ error: 'Комната не найдена' })
+    }
+
+    if (result.status === 'forbidden') {
+      return reply.code(403).send({ error: 'Удалить комнату может только её создатель' })
+    }
+
+    // fastify.io.to(`room_${roomId}`).emit('room_deleted', {
+    //   roomId,
+    //   name: result.room?.name
+    // })
+
+    return reply.code(200).send({
+      success: true,
+      message: 'Комната успешно удалена',
+      room: result.room
+    })
   })
 
   fastify.post('/join', async (request, reply) => {

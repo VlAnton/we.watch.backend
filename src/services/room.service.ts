@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 
-import { and, eq, like, sql } from 'drizzle-orm'
+import { and, countDistinct, eq, like, sql } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/sqlite-core'
 
 import { db } from '#db/index.js'
 import { roomMembers, rooms, watchlist } from '#db/schema.js'
@@ -21,6 +22,26 @@ export function createRoom(userId: number, name: string) {
   db.insert(roomMembers).values({ roomId: newRoom.id, userId }).run()
 
   return newRoom
+}
+
+export function deleteRoom(roomId: number, userId: number) {
+  const room = db.select().from(rooms).where(eq(rooms.id, roomId)).get()
+
+  if (!room) {
+    return { status: 'not_found' as const }
+  }
+
+  if (room.createdBy !== userId) {
+    return { status: 'forbidden' as const }
+  }
+
+  const deletedRoom = db
+    .delete(rooms)
+    .where(and(eq(rooms.id, roomId), eq(rooms.createdBy, userId)))
+    .returning()
+    .get()
+
+  return { status: 'deleted' as const, room: deletedRoom }
 }
 
 export function joinRoomByCode(userId: number, code: string) {
@@ -44,7 +65,11 @@ export function joinRoomByCode(userId: number, code: string) {
 
 export function getUserRooms(userId: number, query: string = '') {
   const trimmedQuery = query.trim()
-  const filters = [eq(roomMembers.userId, userId)]
+
+  const currentMember = alias(roomMembers, 'current_member')
+  const allMembers = alias(roomMembers, 'all_members')
+
+  const filters = [eq(currentMember.userId, userId)]
 
   if (trimmedQuery.length > 0) {
     filters.push(like(rooms.name, `%${trimmedQuery}%`))
@@ -54,11 +79,16 @@ export function getUserRooms(userId: number, query: string = '') {
       id: rooms.id,
       name: rooms.name,
       code: rooms.code,
-      createdAt: rooms.createdAt
+      createdAt: rooms.createdAt,
+      moviesCount: countDistinct(watchlist.id),
+      membersCount: countDistinct(allMembers.id)
     })
-    .from(roomMembers)
-    .innerJoin(rooms, eq(roomMembers.roomId, rooms.id))
+    .from(currentMember)
+    .innerJoin(rooms, eq(currentMember.roomId, rooms.id))
+    .leftJoin(watchlist, eq(watchlist.roomId, rooms.id))
+    .leftJoin(allMembers, eq(allMembers.roomId, rooms.id))
     .where(and(...filters))
+    .groupBy(rooms.id)
     .all()
 }
 
@@ -113,7 +143,7 @@ export function getUserRoomsWithMovies(userId: number, query: string = '') {
         watchlist: {
           columns: {
             id: true,
-            movieId: true, // TMDB ID фильма
+            movieId: true,
             title: true,
             posterPath: true,
             status: true,
@@ -122,7 +152,7 @@ export function getUserRoomsWithMovies(userId: number, query: string = '') {
         }
       }
     })
-    .sync() // .sync() для синхронного драйвера better-sqlite3
+    .sync()
 }
 
 export function getRoomDetails(roomId: number) {
