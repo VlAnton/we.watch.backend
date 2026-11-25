@@ -60,3 +60,28 @@ export async function getFilmDetails(movie_id: number) {
     append_to_response: 'credits,release_dates'
   })
 }
+
+export async function searchTvShows(query: string, page = 1, language = 'ru-RU') {
+  return tmdbFetch('/search/tv', {
+    query,
+    page,
+    language,
+    include_adult: false
+  })
+}
+
+export async function searchMulti(query: string, page = 1, language = 'ru-RU') {
+  return tmdbFetch('/search/multi', {
+    query,
+    page,
+    language,
+    include_adult: false
+  })
+}
+
+export async function getTvShowDetails(tvId: number, language = 'ru-RU') {
+  return tmdbFetch(`/tv/${tvId}`, {
+    language,
+    append_to_response: 'credits,content_ratings'
+  })
+}

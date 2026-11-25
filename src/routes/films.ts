@@ -142,7 +142,8 @@ export const movieDetailsSchema = z
         id: actor.id,
         name: actor.name
       })),
-      releaseDate: data.release_date ?? null
+      releaseDate: data.release_date ?? null,
+      mediaType: 'movie'
     }
   })
 
@@ -159,7 +160,7 @@ export async function filmsRoutes(fastify: FastifyInstance, _opts: FastifyPlugin
     fastify.log.info(`Запрос фильмов от пользователя ${currentUser.id}`)
 
     const { query, page } = request.query
-    const queryStr = query ?? 'a'
+    const queryStr = query.trim() || 'a'
 
     const pageN = page ? parseInt(page, 10) : 1
 
