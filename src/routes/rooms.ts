@@ -5,12 +5,14 @@ import {
   addMovieToWatchlist,
   createRoom,
   deleteRoom,
+  getJoinedRooms,
   getRoomDetails,
   getRoomWatchlist,
   getUserRooms,
   getUserRoomsWithMovies,
   isUserInRoom,
   joinRoomByCode,
+  leaveRoom,
   removeMovieFromWatchlist
 } from '#services/room.service.js'
 
@@ -81,6 +83,43 @@ export async function roomsRoutes(fastify: FastifyInstance) {
     }
   })
 
+  fastify.post<{ Params: { roomId: string } }>(
+    '/:roomId/leave',
+    async (request, reply) => {
+      const roomId = parseInt(request.params.roomId, 10)
+
+      if (isNaN(roomId)) {
+        return reply.code(400).send({ error: 'Некорректный идентификатор комнаты' })
+      }
+
+      const result = leaveRoom(roomId, request.user.id)
+
+      if (result.status === 'not_found') {
+        return reply.code(404).send({ error: 'Комната не найдена' })
+      }
+
+      if (result.status === 'owner_cannot_leave') {
+        return reply.code(403).send({
+          error: 'Создатель не может выйти из комнаты — вы можете только удалить её'
+        })
+      }
+
+      if (result.status === 'not_member') {
+        return reply.code(400).send({ error: 'Вы не состоите в этой комнате' })
+      }
+
+      // fastify.io?.to(`room_${roomId}`).emit('member_left', {
+      //   roomId,
+      //   userId: request.user.id
+      // })
+
+      return reply.code(200).send({
+        success: true,
+        message: 'Вы вышли из комнаты'
+      })
+    }
+  )
+
   fastify.get<{
     Querystring: {
       query?: string
@@ -88,6 +127,12 @@ export async function roomsRoutes(fastify: FastifyInstance) {
   }>('/my', async (request) => {
     const userRooms = getUserRooms(request.user.id, request.query.query)
     return { rooms: userRooms }
+  })
+
+  fastify.get<{ Querystring: { query?: string } }>('/joined', async (request) => {
+    const query = request.query.query || ''
+    const rooms = getJoinedRooms(request.user.id, query)
+    return { rooms }
   })
 
   fastify.get<{

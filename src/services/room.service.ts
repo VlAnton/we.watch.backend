@@ -63,7 +63,31 @@ export function joinRoomByCode(userId: number, code: string) {
   return room
 }
 
-export function getUserRooms(userId: number, query: string = '') {
+export function leaveRoom(roomId: number, userId: number) {
+  const room = db.select().from(rooms).where(eq(rooms.id, roomId)).get()
+
+  if (!room) {
+    return { status: 'not_found' as const }
+  }
+
+  if (room.createdBy === userId) {
+    return { status: 'owner_cannot_leave' as const }
+  }
+
+  const deletedMember = db
+    .delete(roomMembers)
+    .where(and(eq(roomMembers.roomId, roomId), eq(roomMembers.userId, userId)))
+    .returning()
+    .get()
+
+  if (!deletedMember) {
+    return { status: 'not_member' as const }
+  }
+
+  return { status: 'left' as const, room }
+}
+
+export function getJoinedRooms(userId: number, query: string = '') {
   const trimmedQuery = query.trim()
 
   const currentMember = alias(roomMembers, 'current_member')
@@ -74,12 +98,44 @@ export function getUserRooms(userId: number, query: string = '') {
   if (trimmedQuery.length > 0) {
     filters.push(like(rooms.name, `%${trimmedQuery}%`))
   }
+
+  return db
+    .select({
+      id: rooms.id,
+      name: rooms.name,
+      code: rooms.code,
+      createdBy: rooms.createdBy,
+      createdAt: rooms.createdAt,
+      moviesCount: countDistinct(watchlist.id),
+      membersCount: countDistinct(allMembers.id)
+    })
+    .from(currentMember)
+    .innerJoin(rooms, eq(currentMember.roomId, rooms.id))
+    .leftJoin(watchlist, eq(watchlist.roomId, rooms.id))
+    .leftJoin(allMembers, eq(allMembers.roomId, rooms.id))
+    .where(and(...filters))
+    .groupBy(rooms.id)
+    .all()
+}
+
+export function getUserRooms(userId: number, query: string = '') {
+  const trimmedQuery = query.trim()
+
+  const currentMember = alias(roomMembers, 'current_member')
+  const allMembers = alias(roomMembers, 'all_members')
+
+  const filters = [eq(rooms.createdBy, userId)]
+
+  if (trimmedQuery.length > 0) {
+    filters.push(like(rooms.name, `%${trimmedQuery}%`))
+  }
   return db
     .select({
       id: rooms.id,
       name: rooms.name,
       code: rooms.code,
       createdAt: rooms.createdAt,
+      createdBy: rooms.createdBy,
       moviesCount: countDistinct(watchlist.id),
       membersCount: countDistinct(allMembers.id)
     })
