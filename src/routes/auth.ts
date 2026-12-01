@@ -2,6 +2,7 @@ import argon2 from 'argon2'
 import { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 
+import { config } from '#config/env.js'
 import { createUser, findUserByLogin } from '#services/user.service.js'
 
 const registerSchema = z.object({
@@ -48,8 +49,8 @@ export async function authRoutes(fastify: FastifyInstance) {
     reply.setCookie('token', token, {
       path: '/',
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax'
+      secure: config.NODE_ENV === 'production',
+      sameSite: config.NODE_ENV === 'production' ? 'none' : 'lax'
     })
 
     return reply.code(201).send({
@@ -84,8 +85,8 @@ export async function authRoutes(fastify: FastifyInstance) {
     reply.setCookie('token', token, {
       path: '/',
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax'
+      secure: config.NODE_ENV === 'production',
+      sameSite: config.NODE_ENV === 'production' ? 'none' : 'lax'
     })
 
     return reply.send({
