@@ -1,5 +1,5 @@
 import { relations, sql } from 'drizzle-orm'
-import { integer, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core'
+import { integer, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
 
 export const users = sqliteTable('users', {
   id: integer('id').primaryKey({ autoIncrement: true }),
@@ -53,7 +53,10 @@ export const watchlist = sqliteTable(
     status: text('status', { enum: ['to_watch', 'watched'] })
       .notNull()
       .default('to_watch'),
-    createdAt: text('created_at').default(sql`(CURRENT_TIMESTAMP)`)
+    createdAt: text('created_at').default(sql`(CURRENT_TIMESTAMP)`),
+    mediaType: text('media_type', { enum: ['movie', 'tv'] })
+      .notNull()
+      .default('movie')
   },
   (table) => [unique().on(table.roomId, table.movieId)]
 )
@@ -76,6 +79,35 @@ export const watchlistRelations = relations(watchlist, ({ one }) => ({
     references: [rooms.id]
   })
 }))
+
+export const watchlistRatings = sqliteTable(
+  'watchlist_ratings',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    roomId: integer('room_id')
+      .notNull()
+      .references(() => rooms.id, { onDelete: 'cascade' }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    movieId: integer('movie_id').notNull(),
+    mediaType: text('media_type', { enum: ['movie', 'tv'] })
+      .notNull()
+      .default('movie'),
+    rating: integer('rating').notNull(),
+    updatedAt: text('updated_at')
+      .notNull()
+      .default(sql`(datetime('now'))`)
+  },
+  (table) => [
+    uniqueIndex('room_user_media_idx').on(
+      table.roomId,
+      table.userId,
+      table.movieId,
+      table.mediaType
+    )
+  ]
+)
 
 export type User = typeof users.$inferSelect
 export type NewUser = typeof users.$inferInsert

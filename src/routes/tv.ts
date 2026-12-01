@@ -195,7 +195,6 @@ export async function tvRoutes(fastify: FastifyInstance) {
     }
   })
 
-  // В роуте GET /:tv_id (src/routes/tv.ts)
   fastify.get<{ Params: { tv_id?: string } }>('/:tv_id', async (request, reply) => {
     const { tv_id } = request.params
     if (!tv_id) {

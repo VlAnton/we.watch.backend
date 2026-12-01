@@ -2,6 +2,12 @@ import { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 
 import {
+  deleteMediaRatingInRoom,
+  getAllRoomRatings,
+  getMediaRatingsInRoom,
+  rateMediaInRoom
+} from '#services/rating.service.js'
+import {
   addMovieToWatchlist,
   createRoom,
   deleteRoom,
@@ -27,7 +33,14 @@ const joinRoomSchema = z.object({
 const addMovieSchema = z.object({
   movieId: z.number().int().positive(),
   title: z.string().min(1),
-  posterPath: z.string().nullable().optional()
+  posterPath: z.string().nullable().optional(),
+  mediaType: z.enum(['movie', 'tv']).default('movie')
+})
+
+const rateBodySchema = z.object({
+  movieId: z.number().int().positive(),
+  mediaType: z.enum(['movie', 'tv']).default('movie'),
+  rating: z.number().int().min(1).max(10)
 })
 
 export async function roomsRoutes(fastify: FastifyInstance) {
@@ -173,7 +186,8 @@ export async function roomsRoutes(fastify: FastifyInstance) {
           movieId: parse.data.movieId,
           title: parse.data.title,
           posterPath: parse.data.posterPath,
-          addedBy: request.user.id
+          addedBy: request.user.id,
+          mediaType: parse.data.mediaType
         })
 
         // fastify.io.to(`room_${roomId}`).emit('movie_added', {
@@ -227,4 +241,131 @@ export async function roomsRoutes(fastify: FastifyInstance) {
       item: removedMovie
     })
   })
+
+  fastify.post<{ Params: { roomId: string } }>(
+    '/:roomId/ratings',
+    async (request, reply) => {
+      const roomId = Number(request.params.roomId)
+      if (Number.isNaN(roomId)) {
+        return reply.code(400).send({ error: 'Некорректный ID комнаты' })
+      }
+
+      const parsed = rateBodySchema.safeParse(JSON.parse(request.body as string))
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'Оценка должна быть целым числом от 1 до 10'
+        })
+      }
+
+      try {
+        const result = rateMediaInRoom({
+          roomId,
+          userId: request.user.id,
+          movieId: parsed.data.movieId,
+          mediaType: parsed.data.mediaType,
+          rating: parsed.data.rating
+        })
+
+        const summary = getMediaRatingsInRoom(
+          roomId,
+          parsed.data.movieId,
+          parsed.data.mediaType
+        )
+
+        // fastify.io?.to(`room_${roomId}`).emit('media_rated', {
+        //   roomId,
+        //   movieId: parsed.data.movieId,
+        //   mediaType: parsed.data.mediaType,
+        //   userId: request.user.id,
+        //   rating: parsed.data.rating,
+        //   average: summary.average,
+        //   ratings: summary.ratings
+        // })
+
+        return reply.code(200).send({
+          rating: result,
+          ...summary
+        })
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Ошибка сохранения оценки'
+        return reply.code(403).send({ error: message })
+      }
+    }
+  )
+
+  fastify.delete<{
+    Params: { roomId: string; movieId: string }
+    Querystring: { mediaType?: 'movie' | 'tv' }
+  }>('/:roomId/ratings/:movieId', async (request, reply) => {
+    const roomId = Number(request.params.roomId)
+    const movieId = Number(request.params.movieId)
+    const mediaType = request.query.mediaType === 'tv' ? 'tv' : 'movie'
+
+    if (Number.isNaN(roomId) || Number.isNaN(movieId)) {
+      return reply.code(400).send({ error: 'Некорректные параметры запроса' })
+    }
+
+    try {
+      deleteMediaRatingInRoom({
+        roomId,
+        userId: request.user.id,
+        movieId,
+        mediaType
+      })
+
+      const summary = getMediaRatingsInRoom(roomId, movieId, mediaType)
+
+      // fastify.io?.to(`room_${roomId}`).emit('media_rated', {
+      //   roomId,
+      //   movieId,
+      //   mediaType,
+      //   userId: request.user.id,
+      //   rating: null,
+      //   average: summary.average,
+      //   ratings: summary.ratings
+      // })
+
+      return reply.code(200).send(summary)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Ошибка удаления оценки'
+      return reply.code(403).send({ error: message })
+    }
+  })
+
+  fastify.get<{
+    Params: { roomId: string; movieId: string }
+    Querystring: { mediaType?: 'movie' | 'tv' }
+  }>('/:roomId/ratings/:movieId', async (request, reply) => {
+    const roomId = Number(request.params.roomId)
+    const movieId = Number(request.params.movieId)
+    const mediaType = request.query.mediaType === 'tv' ? 'tv' : 'movie'
+
+    if (Number.isNaN(roomId) || Number.isNaN(movieId)) {
+      return reply.code(400).send({ error: 'Некорректные параметры запроса' })
+    }
+
+    if (!isUserInRoom(request.user.id, roomId)) {
+      return reply.code(403).send({ error: 'Нет доступа к этой комнате' })
+    }
+
+    const summary = getMediaRatingsInRoom(roomId, movieId, mediaType)
+    return reply.code(200).send(summary)
+  })
+
+  fastify.get<{ Params: { roomId: string } }>(
+    '/:roomId/ratings',
+    async (request, reply) => {
+      const roomId = Number(request.params.roomId)
+      if (Number.isNaN(roomId)) {
+        return reply.code(400).send({ error: 'Некорректный ID комнаты' })
+      }
+
+      if (!isUserInRoom(request.user.id, roomId)) {
+        return reply.code(403).send({ error: 'Нет доступа к этой комнате' })
+      }
+
+      const ratings = getAllRoomRatings(roomId)
+      return reply.code(200).send({ ratings })
+    }
+  )
 }

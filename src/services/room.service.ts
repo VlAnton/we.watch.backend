@@ -162,6 +162,7 @@ export function addMovieToWatchlist(data: {
   roomId: number
   movieId: number
   title: string
+  mediaType: 'movie' | 'tv'
   posterPath?: string | null
   addedBy: number
 }) {
@@ -229,6 +230,7 @@ export function getRoomWatchlist(roomId: number, query: string = '') {
   return db
     .select({
       id: watchlist.id,
+      mediaType: watchlist.mediaType,
       movieId: watchlist.movieId,
       title: watchlist.title,
       posterPath: watchlist.posterPath,
