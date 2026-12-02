@@ -676,6 +676,16 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@fastify/cors@npm:^11.4.3":
+  version: 11.4.3
+  resolution: "@fastify/cors@npm:11.4.3"
+  dependencies:
+    fastify-plugin: "npm:^6.0.0"
+    toad-cache: "npm:^3.7.0"
+  checksum: 10c0/685582adf3e05fb7cf9a8a90a414e18b319edf034b2c56a264590286c9dd6399ed6e952f152f2459faf7f7adaa90c100c14b39ec51b2bc8d4d45d676444cc445
+  languageName: node
+  linkType: hard
+
 "@fastify/error@npm:^4.0.0":
   version: 4.2.0
   resolution: "@fastify/error@npm:4.2.0"
@@ -1164,6 +1174,7 @@ __metadata:
   dependencies:
     "@eslint/js": "npm:^10.0.1"
     "@fastify/cookie": "npm:^11.1.3"
+    "@fastify/cors": "npm:^11.4.3"
     "@fastify/jwt": "npm:^10.2.4"
     "@types/better-sqlite3": "npm:^9.6.0"
     "@types/node": "npm:^26.6.11"
