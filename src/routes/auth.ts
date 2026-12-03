@@ -16,6 +16,15 @@ const loginSchema = z.object({
   password: z.string()
 })
 
+const isProd = config.NODE_ENV === 'production'
+
+const cookieOptions = {
+  path: '/',
+  httpOnly: true,
+  secure: isProd,
+  sameSite: (isProd ? 'none' : 'lax') as 'none' | 'lax'
+}
+
 export async function authRoutes(fastify: FastifyInstance) {
   fastify.post('/register', async (request, reply) => {
     const parse = registerSchema.safeParse(request.body)
@@ -46,12 +55,7 @@ export async function authRoutes(fastify: FastifyInstance) {
       role: newUser.role
     })
 
-    reply.setCookie('token', token, {
-      path: '/',
-      httpOnly: true,
-      secure: config.NODE_ENV === 'production',
-      sameSite: config.NODE_ENV === 'production' ? 'none' : 'lax'
-    })
+    reply.setCookie('token', token, cookieOptions)
 
     return reply.code(201).send({
       success: true,
@@ -82,12 +86,7 @@ export async function authRoutes(fastify: FastifyInstance) {
       role: user.role
     })
 
-    reply.setCookie('token', token, {
-      path: '/',
-      httpOnly: true,
-      secure: config.NODE_ENV === 'production',
-      sameSite: config.NODE_ENV === 'production' ? 'none' : 'lax'
-    })
+    reply.setCookie('token', token, cookieOptions)
 
     return reply.send({
       success: true,
@@ -105,7 +104,7 @@ export async function authRoutes(fastify: FastifyInstance) {
   })
 
   fastify.post('/logout', async (_request, reply) => {
-    reply.clearCookie('token', { path: '/' })
+    reply.clearCookie('token', cookieOptions)
     console.log('User logged out, token cookie cleared')
     return reply.send({ success: true, message: 'Выход выполнен' })
   })
