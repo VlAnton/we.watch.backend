@@ -2,7 +2,11 @@ import { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 
 import { tmdbPaginatedSchema, tvItemSchema } from '#schemas/media.schema.js'
-import { getTvShowDetails, searchTvShows } from '#services/tmdb.service.js'
+import {
+  getPopularTvShows,
+  getTvShowDetails,
+  searchTvShows
+} from '#services/tmdb.service.js'
 
 function extractCrewNames(
   crew: Array<{ name: string; job: string; department?: string }>,
@@ -154,17 +158,47 @@ export const tvDetailsSchema = z
     }
   })
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function getTrendingTvShows(page: number, fastify: FastifyInstance, reply: any) {
+  const rawResponse = await getPopularTvShows(page)
+  const parsedResponse = tmdbPaginatedSchema.safeParse(rawResponse)
+
+  if (!parsedResponse.success) {
+    fastify.log.error(parsedResponse.error.issues)
+    return reply.code(502).send({ error: 'Некорректный формат ответа от TMDB' })
+  }
+
+  const rawData = parsedResponse.data
+
+  const results = rawData.results.flatMap((item) => {
+    const parsed = tvItemSchema.safeParse(item)
+    return parsed.success ? [parsed.data] : []
+  })
+  return [rawData, results]
+}
+
 export async function tvRoutes(fastify: FastifyInstance) {
   fastify.addHook('preHandler', fastify.authenticate)
 
   fastify.get<{
     Querystring: { query?: string; page?: string }
   }>('/search', async (request, reply) => {
-    const query = request.query.query?.trim() ?? 'a'
+    const query = request.query.query?.trim() ?? ''
     const page = request.query.page ? parseInt(request.query.page, 10) : 1
 
     if (!query) {
-      return reply.code(400).send({ error: 'Параметр query обязателен' })
+      try {
+        const [rawData, results] = await getTrendingTvShows(page, fastify, reply)
+        return reply.code(200).send({
+          page: rawData.page,
+          total_pages: rawData.total_pages,
+          total_results: rawData.total_results,
+          results
+        })
+      } catch (error) {
+        fastify.log.error(error)
+        return reply.code(500).send({ error: 'Ошибка при получении популярных сериалов' })
+      }
     }
 
     try {

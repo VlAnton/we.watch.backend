@@ -3,6 +3,7 @@ import z from 'zod'
 
 import {
   getFilmDetails,
+  getPopularFilms,
   searchFilms,
   TMDBSearchResponse,
   TMDBTvShow
@@ -147,6 +148,30 @@ export const movieDetailsSchema = z
     }
   })
 
+async function getMovies(page: number, query: string) {
+  const films = (await searchFilms(query, page)) as TMDBSearchResponse<TMDBTvShow>
+  const filmsFormatted = []
+  for (let i = 0; i <= films.results.length; i++) {
+    const parse = getMoviesSchema.safeParse(films.results[i])
+    if (!parse.success) continue
+    filmsFormatted.push(parse.data)
+  }
+
+  return [films, filmsFormatted]
+}
+
+async function getMoviesTrending(page: number) {
+  const films = (await getPopularFilms(page)) as TMDBSearchResponse<TMDBTvShow>
+  const filmsFormatted = []
+  for (let i = 0; i <= films.results.length; i++) {
+    const parse = getMoviesSchema.safeParse(films.results[i])
+    if (!parse.success) continue
+    filmsFormatted.push(parse.data)
+  }
+
+  return [films, filmsFormatted]
+}
+
 export async function filmsRoutes(fastify: FastifyInstance, _opts: FastifyPluginOptions) {
   fastify.addHook('preHandler', fastify.authenticate)
 
@@ -160,18 +185,20 @@ export async function filmsRoutes(fastify: FastifyInstance, _opts: FastifyPlugin
     fastify.log.info(`Запрос фильмов от пользователя ${currentUser.id}`)
 
     const { query, page } = request.query
-    const queryStr = query.trim() || 'a'
-
+    const queryStr = query?.trim()
     const pageN = page ? parseInt(page, 10) : 1
+    if (!queryStr) {
+      try {
+        const [films, filmsFormatted] = await getMoviesTrending(pageN)
+        return reply.code(200).send({ ...films, results: filmsFormatted })
+      } catch (error) {
+        fastify.log.error(error)
+        return reply.code(500).send({ error: 'Ошибка при получении популярных фильмов' })
+      }
+    }
 
     try {
-      const films = (await searchFilms(queryStr, pageN)) as TMDBSearchResponse<TMDBTvShow>
-      const filmsFormatted = []
-      for (let i = 0; i <= films.results.length; i++) {
-        const parse = getMoviesSchema.safeParse(films.results[i])
-        if (!parse.success) continue
-        filmsFormatted.push(parse.data)
-      }
+      const [films, filmsFormatted] = await getMovies(pageN, queryStr)
 
       return reply.code(200).send({ ...films, results: filmsFormatted })
     } catch (error) {

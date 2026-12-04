@@ -70,7 +70,7 @@ export async function searchTvShows(query: string, page = 1, language = 'ru-RU')
   })
 }
 
-export async function searchMulti(query: string, page = 1, language = 'ru-RU') {
+export async function searchMulti(page = 1, query: string, language = 'ru-RU') {
   return tmdbFetch('/search/multi', {
     query,
     page,
@@ -83,5 +83,26 @@ export async function getTvShowDetails(tvId: number, language = 'ru-RU') {
   return tmdbFetch(`/tv/${tvId}`, {
     language,
     append_to_response: 'credits,content_ratings'
+  })
+}
+
+export async function getPopularFilms(page = 1, language = 'ru-RU') {
+  return tmdbFetch<TMDBSearchResponse<unknown>>('/movie/popular', {
+    page,
+    language
+  })
+}
+
+export async function getPopularTvShows(page = 1, language = 'ru-RU') {
+  return tmdbFetch<TMDBSearchResponse<unknown>>('/tv/popular', {
+    page,
+    language
+  })
+}
+
+export async function getTrendingAll(page = 1, language = 'ru-RU') {
+  return tmdbFetch<TMDBSearchResponse<unknown>>('/trending/all/week', {
+    page,
+    language
   })
 }
