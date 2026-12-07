@@ -106,3 +106,21 @@ export async function getTrendingAll(page = 1, language = 'ru-RU') {
     language
   })
 }
+
+export async function getFilmRecommendations(
+  movieId: number,
+  page = 1,
+  language = 'ru-RU'
+) {
+  return tmdbFetch<TMDBSearchResponse<unknown>>(`/movie/${movieId}/recommendations`, {
+    page,
+    language
+  })
+}
+
+export async function getTvRecommendations(tvId: number, page = 1, language = 'ru-RU') {
+  return tmdbFetch<TMDBSearchResponse<unknown>>(`/tv/${tvId}/recommendations`, {
+    page,
+    language
+  })
+}

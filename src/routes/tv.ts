@@ -1,9 +1,14 @@
 import { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 
-import { tmdbPaginatedSchema, tvItemSchema } from '#schemas/media.schema.js'
+import {
+  recommendationItemSchema,
+  tmdbPaginatedSchema,
+  tvItemSchema
+} from '#schemas/media.schema.js'
 import {
   getPopularTvShows,
+  getTvRecommendations,
   getTvShowDetails,
   searchTvShows
 } from '#services/tmdb.service.js'
@@ -250,6 +255,42 @@ export async function tvRoutes(fastify: FastifyInstance) {
     } catch (error) {
       fastify.log.error(error)
       return reply.code(500).send({ error: 'Ошибка при получении информации о сериале' })
+    }
+  })
+
+  fastify.get<{
+    Params: { movie_id: string }
+    Querystring: { page?: string }
+  }>('/:movie_id/recommendations', async (request, reply) => {
+    const movieId = parseInt(request.params.movie_id, 10)
+    const page = request.query.page ? parseInt(request.query.page, 10) : 1
+
+    if (isNaN(movieId)) {
+      return reply.code(400).send({ error: 'Некорректный movie_id' })
+    }
+
+    try {
+      const rawResponse = await getTvRecommendations(movieId, page)
+      const parsedResponse = tmdbPaginatedSchema.safeParse(rawResponse)
+
+      if (!parsedResponse.success) {
+        return reply.code(502).send({ error: 'Некорректный формат ответа от TMDB' })
+      }
+
+      const results = parsedResponse.data.results.flatMap((item) => {
+        const parsed = recommendationItemSchema.safeParse(item)
+        return parsed.success ? [parsed.data] : []
+      })
+
+      return reply.code(200).send({
+        page: parsedResponse.data.page,
+        total_pages: parsedResponse.data.total_pages,
+        total_results: parsedResponse.data.total_results,
+        results
+      })
+    } catch (error) {
+      fastify.log.error(error)
+      return reply.code(500).send({ error: 'Ошибка при получении рекомендаций' })
     }
   })
 }

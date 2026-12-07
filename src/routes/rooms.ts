@@ -1,6 +1,8 @@
 import { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 
+import { recommendationItemSchema, tmdbPaginatedSchema } from '#schemas/media.schema.js'
+import { NormalizedMediaItem } from '#schemas/media.schema.js'
 import {
   deleteMediaRatingInRoom,
   getAllRoomRatings,
@@ -21,6 +23,7 @@ import {
   leaveRoom,
   removeMovieFromWatchlist
 } from '#services/room.service.js'
+import { getFilmRecommendations, getTvRecommendations } from '#services/tmdb.service.js'
 
 const createRoomSchema = z.object({
   name: z.string().min(1, 'Укажите название комнаты')
@@ -366,6 +369,73 @@ export async function roomsRoutes(fastify: FastifyInstance) {
 
       const ratings = getAllRoomRatings(roomId)
       return reply.code(200).send({ ratings })
+    }
+  )
+
+  fastify.get<{ Params: { roomId: string } }>(
+    '/:roomId/recommendations',
+    async (request, reply) => {
+      const roomId = parseInt(request.params.roomId, 10)
+      if (isNaN(roomId) || !isUserInRoom(request.user.id, roomId)) {
+        return reply.code(403).send({ error: 'Нет доступа к этой комнате' })
+      }
+
+      try {
+        const roomItems = getRoomWatchlist(roomId)
+        if (roomItems.length === 0) {
+          return reply.code(200).send({ results: [] })
+        }
+
+        const existingKeys = new Set(
+          roomItems.map((item) => `${item.mediaType ?? 'movie'}:${item.movieId}`)
+        )
+
+        const seedItems = roomItems.slice(-5)
+
+        const responses = await Promise.all(
+          seedItems.map((item) =>
+            item.mediaType === 'tv'
+              ? getTvRecommendations(item.movieId, 1)
+              : getFilmRecommendations(item.movieId, 1)
+          )
+        )
+
+        const scoredMap = new Map<string, { item: NormalizedMediaItem; score: number }>()
+
+        for (const rawResponse of responses) {
+          const parsedPage = tmdbPaginatedSchema.safeParse(rawResponse)
+          if (!parsedPage.success) continue
+
+          for (const rawItem of parsedPage.data.results) {
+            const parsedItem = recommendationItemSchema.safeParse(rawItem)
+            if (!parsedItem.success) continue
+
+            const media = parsedItem.data
+            const key = `${media.mediaType}:${media.movieId}`
+
+            if (existingKeys.has(key)) continue
+
+            const current = scoredMap.get(key)
+            if (current) {
+              current.score += 1
+            } else {
+              scoredMap.set(key, { item: media, score: 1 })
+            }
+          }
+        }
+
+        const results = Array.from(scoredMap.values())
+          .sort((a, b) => b.score - a.score || b.item.rating - a.item.rating)
+          .slice(0, 20)
+          .map((entry) => entry.item)
+
+        return reply.code(200).send({ results })
+      } catch (error) {
+        fastify.log.error(error)
+        return reply
+          .code(500)
+          .send({ error: 'Ошибка при подборе рекомендаций для комнаты' })
+      }
     }
   )
 }
