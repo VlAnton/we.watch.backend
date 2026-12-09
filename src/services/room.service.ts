@@ -6,6 +6,10 @@ import { alias } from 'drizzle-orm/sqlite-core'
 import { db } from '#db/index.js'
 import { roomMembers, rooms, watchlist } from '#db/schema.js'
 
+import { MediaType } from './rating.service.js'
+
+export type WatchStatus = 'to_watch' | 'watched'
+
 function generateInviteCode(): string {
   return `W-${randomBytes(3).toString('hex').toUpperCase()}`
 }
@@ -241,4 +245,29 @@ export function getRoomWatchlist(roomId: number, query: string = '') {
     .from(watchlist)
     .where(and(eq(watchlist.roomId, roomId), like(watchlist.title, `%${query}%`)))
     .all()
+}
+
+export function updateWatchlistItemStatus(params: {
+  roomId: number
+  movieId: number
+  mediaType?: MediaType
+  status: WatchStatus
+}) {
+  const mediaType = params.mediaType ?? 'movie'
+  console.log('Updating watchlist item status:', params)
+
+  const [updatedItem] = db
+    .update(watchlist)
+    .set({ status: params.status })
+    .where(
+      and(
+        eq(watchlist.roomId, params.roomId),
+        eq(watchlist.movieId, params.movieId),
+        eq(watchlist.mediaType, mediaType)
+      )
+    )
+    .returning()
+    .all()
+
+  return updatedItem ?? null
 }

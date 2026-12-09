@@ -21,7 +21,8 @@ import {
   isUserInRoom,
   joinRoomByCode,
   leaveRoom,
-  removeMovieFromWatchlist
+  removeMovieFromWatchlist,
+  updateWatchlistItemStatus
 } from '#services/room.service.js'
 import { getFilmRecommendations, getTvRecommendations } from '#services/tmdb.service.js'
 
@@ -44,6 +45,11 @@ const rateBodySchema = z.object({
   movieId: z.number().int().positive(),
   mediaType: z.enum(['movie', 'tv']).default('movie'),
   rating: z.number().int().min(1).max(10)
+})
+
+const updateStatusBodySchema = z.object({
+  status: z.enum(['to_watch', 'watched']),
+  mediaType: z.enum(['movie', 'tv']).optional().default('movie')
 })
 
 export async function roomsRoutes(fastify: FastifyInstance) {
@@ -438,4 +444,50 @@ export async function roomsRoutes(fastify: FastifyInstance) {
       }
     }
   )
+
+  fastify.patch<{
+    Params: { roomId: string; movieId: string }
+    Body: { status: 'to_watch' | 'watched'; mediaType?: 'movie' | 'tv' }
+  }>('/:roomId/watchlist/:movieId/status', async (request, reply) => {
+    const roomId = Number(request.params.roomId)
+    const movieId = Number(request.params.movieId)
+
+    if (Number.isNaN(roomId) || Number.isNaN(movieId)) {
+      return reply.code(400).send({ error: 'Некорректный roomId или movieId' })
+    }
+
+    if (!isUserInRoom(request.user.id, roomId)) {
+      return reply.code(403).send({ error: 'Нет доступа к этой комнате' })
+    }
+    console.log('Request body:', request.body)
+
+    const parsedBody = updateStatusBodySchema.safeParse(request.body)
+    if (!parsedBody.success) {
+      return reply.code(400).send({ error: 'Некорректный статус просмотра' })
+    }
+
+    const updatedItem = updateWatchlistItemStatus({
+      roomId,
+      movieId,
+      mediaType: parsedBody.data.mediaType,
+      status: parsedBody.data.status
+    })
+
+    if (!updatedItem) {
+      return reply.code(404).send({ error: 'Фильм не найден в списке комнаты' })
+    }
+
+    // fastify.io?.to(`room_${roomId}`).emit('movie_status_updated', {
+    //   roomId,
+    //   movieId,
+    //   mediaType: parsedBody.data.mediaType,
+    //   status: updatedItem.status,
+    //   updatedByUserId: request.user.id
+    // })
+
+    return reply.code(200).send({
+      success: true,
+      item: updatedItem
+    })
+  })
 }
