@@ -14,3 +14,9 @@ export async function createUser(data: Omit<NewUser, 'id' | 'createdAt'>): Promi
 
   return createdUser
 }
+
+export async function findUserById(id: number): Promise<User | undefined> {
+  return db.query.users.findFirst({
+    where: eq(users.id, id)
+  })
+}

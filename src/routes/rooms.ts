@@ -1,8 +1,11 @@
 import { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 
-import { recommendationItemSchema, tmdbPaginatedSchema } from '#schemas/media.schema.js'
-import { NormalizedMediaItem } from '#schemas/media.schema.js'
+import {
+  NormalizedMediaItem,
+  recommendationItemSchema,
+  tmdbPaginatedSchema
+} from '#schemas/media.schema.js'
 import {
   deleteMediaRatingInRoom,
   getAllRoomRatings,
@@ -59,7 +62,7 @@ export async function roomsRoutes(fastify: FastifyInstance) {
     const parse = createRoomSchema.safeParse(request.body)
     if (!parse.success) return reply.code(400).send({ error: parse.error.issues })
 
-    const room = createRoom(request.user.id, parse.data.name.trim())
+    const room = await createRoom(request.user.id, parse.data.name.trim())
     return reply.code(201).send({ success: true, room })
   })
 
@@ -80,11 +83,6 @@ export async function roomsRoutes(fastify: FastifyInstance) {
       return reply.code(403).send({ error: 'Удалить комнату может только её создатель' })
     }
 
-    // fastify.io.to(`room_${roomId}`).emit('room_deleted', {
-    //   roomId,
-    //   name: result.room?.name
-    // })
-
     return reply.code(200).send({
       success: true,
       message: 'Комната успешно удалена',
@@ -97,7 +95,7 @@ export async function roomsRoutes(fastify: FastifyInstance) {
     if (!parse.success) return reply.code(400).send({ error: parse.error.issues })
 
     try {
-      const room = joinRoomByCode(request.user.id, parse.data.code.trim())
+      const room = await joinRoomByCode(request.user.id, parse.data.code.trim())
       return reply.send({ success: true, room })
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (err: any) {
@@ -130,11 +128,6 @@ export async function roomsRoutes(fastify: FastifyInstance) {
         return reply.code(400).send({ error: 'Вы не состоите в этой комнате' })
       }
 
-      // fastify.io?.to(`room_${roomId}`).emit('member_left', {
-      //   roomId,
-      //   userId: request.user.id
-      // })
-
       return reply.code(200).send({
         success: true,
         message: 'Вы вышли из комнаты'
@@ -147,13 +140,13 @@ export async function roomsRoutes(fastify: FastifyInstance) {
       query?: string
     }
   }>('/my', async (request) => {
-    const userRooms = getUserRooms(request.user.id, request.query.query)
+    const userRooms = await getUserRooms(request.user.id, request.query.query)
     return { rooms: userRooms }
   })
 
   fastify.get<{ Querystring: { query?: string } }>('/joined', async (request) => {
     const query = request.query.query || ''
-    const rooms = getJoinedRooms(request.user.id, query)
+    const rooms = await getJoinedRooms(request.user.id, query)
     return { rooms }
   })
 
@@ -165,12 +158,14 @@ export async function roomsRoutes(fastify: FastifyInstance) {
   }>('/:roomId/watchlist', async (request, reply) => {
     const roomId = Number(request.params.roomId)
     const { query } = request.query
-    if (!isUserInRoom(request.user.id, roomId)) {
+    if (!(await isUserInRoom(request.user.id, roomId))) {
       return reply.code(403).send({ error: 'Нет доступа к этой комнате' })
     }
 
-    const watchlist = getRoomWatchlist(roomId, query)
-    const room = getRoomDetails(roomId)
+    const [watchlist, room] = await Promise.all([
+      getRoomWatchlist(roomId, query),
+      getRoomDetails(roomId)
+    ])
     return { room, watchlist }
   })
 
@@ -182,7 +177,7 @@ export async function roomsRoutes(fastify: FastifyInstance) {
     '/:roomId/watchlist',
     async (request, reply) => {
       const roomId = Number(request.params.roomId)
-      if (!isUserInRoom(request.user.id, roomId)) {
+      if (!(await isUserInRoom(request.user.id, roomId))) {
         return reply.code(403).send({ error: 'Нет доступа к этой комнате' })
       }
 
@@ -190,7 +185,7 @@ export async function roomsRoutes(fastify: FastifyInstance) {
       if (!parse.success) return reply.code(400).send({ error: parse.error.issues })
 
       try {
-        const item = addMovieToWatchlist({
+        const item = await addMovieToWatchlist({
           roomId,
           movieId: parse.data.movieId,
           title: parse.data.title,
@@ -198,11 +193,6 @@ export async function roomsRoutes(fastify: FastifyInstance) {
           addedBy: request.user.id,
           mediaType: parse.data.mediaType
         })
-
-        // fastify.io.to(`room_${roomId}`).emit('movie_added', {
-        //   ...item,
-        //   addedByUserId: request.user.id
-        // })
 
         return reply.code(201).send({ success: true, item })
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -228,22 +218,15 @@ export async function roomsRoutes(fastify: FastifyInstance) {
       return reply.code(400).send({ error: 'Некорректный roomId или movieId' })
     }
 
-    if (!isUserInRoom(request.user.id, roomId)) {
+    if (!(await isUserInRoom(request.user.id, roomId))) {
       return reply.code(403).send({ error: 'Нет доступа к этой комнате' })
     }
 
-    const removedMovie = removeMovieFromWatchlist(roomId, movieId)
+    const removedMovie = await removeMovieFromWatchlist(roomId, movieId)
 
     if (!removedMovie) {
       return reply.code(404).send({ error: 'Фильм не найден в списке комнаты' })
     }
-
-    // Отправляем Real-Time событие всем участникам комнаты
-    // fastify.io.to(`room_${roomId}`).emit('movie_removed', {
-    //   roomId,
-    //   movieId,
-    //   removedByUserId: request.user.id
-    // })
 
     return reply.code(200).send({
       success: true,
@@ -259,7 +242,9 @@ export async function roomsRoutes(fastify: FastifyInstance) {
         return reply.code(400).send({ error: 'Некорректный ID комнаты' })
       }
 
-      const parsed = rateBodySchema.safeParse(JSON.parse(request.body as string))
+      const parsed = rateBodySchema.safeParse(
+        typeof request.body === 'string' ? JSON.parse(request.body) : request.body
+      )
       if (!parsed.success) {
         return reply.code(400).send({
           error: 'Оценка должна быть целым числом от 1 до 10'
@@ -280,16 +265,6 @@ export async function roomsRoutes(fastify: FastifyInstance) {
           parsed.data.movieId,
           parsed.data.mediaType
         )
-
-        // fastify.io?.to(`room_${roomId}`).emit('media_rated', {
-        //   roomId,
-        //   movieId: parsed.data.movieId,
-        //   mediaType: parsed.data.mediaType,
-        //   userId: request.user.id,
-        //   rating: parsed.data.rating,
-        //   average: summary.average,
-        //   ratings: summary.ratings
-        // })
 
         return reply.code(200).send({
           rating: result,
@@ -324,16 +299,6 @@ export async function roomsRoutes(fastify: FastifyInstance) {
 
       const summary = await getMediaRatingsInRoom(roomId, movieId, mediaType)
 
-      // fastify.io?.to(`room_${roomId}`).emit('media_rated', {
-      //   roomId,
-      //   movieId,
-      //   mediaType,
-      //   userId: request.user.id,
-      //   rating: null,
-      //   average: summary.average,
-      //   ratings: summary.ratings
-      // })
-
       return reply.code(200).send(summary)
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Ошибка удаления оценки'
@@ -353,7 +318,7 @@ export async function roomsRoutes(fastify: FastifyInstance) {
       return reply.code(400).send({ error: 'Некорректные параметры запроса' })
     }
 
-    if (!isUserInRoom(request.user.id, roomId)) {
+    if (!(await isUserInRoom(request.user.id, roomId))) {
       return reply.code(403).send({ error: 'Нет доступа к этой комнате' })
     }
 
@@ -369,7 +334,7 @@ export async function roomsRoutes(fastify: FastifyInstance) {
         return reply.code(400).send({ error: 'Некорректный ID комнаты' })
       }
 
-      if (!isUserInRoom(request.user.id, roomId)) {
+      if (!(await isUserInRoom(request.user.id, roomId))) {
         return reply.code(403).send({ error: 'Нет доступа к этой комнате' })
       }
 
@@ -382,7 +347,7 @@ export async function roomsRoutes(fastify: FastifyInstance) {
     '/:roomId/recommendations',
     async (request, reply) => {
       const roomId = parseInt(request.params.roomId, 10)
-      if (isNaN(roomId) || !isUserInRoom(request.user.id, roomId)) {
+      if (isNaN(roomId) || !(await isUserInRoom(request.user.id, roomId))) {
         return reply.code(403).send({ error: 'Нет доступа к этой комнате' })
       }
 
@@ -456,17 +421,16 @@ export async function roomsRoutes(fastify: FastifyInstance) {
       return reply.code(400).send({ error: 'Некорректный roomId или movieId' })
     }
 
-    if (!isUserInRoom(request.user.id, roomId)) {
+    if (!(await isUserInRoom(request.user.id, roomId))) {
       return reply.code(403).send({ error: 'Нет доступа к этой комнате' })
     }
-    console.log('Request body:', request.body)
 
     const parsedBody = updateStatusBodySchema.safeParse(request.body)
     if (!parsedBody.success) {
       return reply.code(400).send({ error: 'Некорректный статус просмотра' })
     }
 
-    const updatedItem = updateWatchlistItemStatus({
+    const updatedItem = await updateWatchlistItemStatus({
       roomId,
       movieId,
       mediaType: parsedBody.data.mediaType,
@@ -476,14 +440,6 @@ export async function roomsRoutes(fastify: FastifyInstance) {
     if (!updatedItem) {
       return reply.code(404).send({ error: 'Фильм не найден в списке комнаты' })
     }
-
-    // fastify.io?.to(`room_${roomId}`).emit('movie_status_updated', {
-    //   roomId,
-    //   movieId,
-    //   mediaType: parsedBody.data.mediaType,
-    //   status: updatedItem.status,
-    //   updatedByUserId: request.user.id
-    // })
 
     return reply.code(200).send({
       success: true,
