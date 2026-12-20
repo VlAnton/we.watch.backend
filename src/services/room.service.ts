@@ -14,22 +14,21 @@ function generateInviteCode(): string {
   return `W-${randomBytes(3).toString('hex').toUpperCase()}`
 }
 
-export function createRoom(userId: number, name: string) {
+export async function createRoom(userId: number, name: string) {
   const code = generateInviteCode()
 
-  const newRoom = db
+  const [newRoom] = await db
     .insert(rooms)
     .values({ name, code, createdBy: userId })
     .returning()
-    .get()
 
-  db.insert(roomMembers).values({ roomId: newRoom.id, userId }).run()
+  await db.insert(roomMembers).values({ roomId: newRoom.id, userId })
 
   return newRoom
 }
 
-export function deleteRoom(roomId: number, userId: number) {
-  const room = db.select().from(rooms).where(eq(rooms.id, roomId)).get()
+export async function deleteRoom(roomId: number, userId: number) {
+  const [room] = await db.select().from(rooms).where(eq(rooms.id, roomId)).limit(1)
 
   if (!room) {
     return { status: 'not_found' as const }
@@ -39,36 +38,36 @@ export function deleteRoom(roomId: number, userId: number) {
     return { status: 'forbidden' as const }
   }
 
-  const deletedRoom = db
+  const [deletedRoom] = await db
     .delete(rooms)
     .where(and(eq(rooms.id, roomId), eq(rooms.createdBy, userId)))
     .returning()
-    .get()
 
   return { status: 'deleted' as const, room: deletedRoom }
 }
 
-export function joinRoomByCode(userId: number, code: string) {
-  const room = db.select().from(rooms).where(eq(rooms.code, code)).get()
+export async function joinRoomByCode(userId: number, code: string) {
+  const [room] = await db.select().from(rooms).where(eq(rooms.code, code)).limit(1)
+
   if (!room) {
     throw new Error('Комната не найдена')
   }
 
-  const existingMember = db
+  const [existingMember] = await db
     .select()
     .from(roomMembers)
     .where(and(eq(roomMembers.roomId, room.id), eq(roomMembers.userId, userId)))
-    .get()
+    .limit(1)
 
   if (!existingMember) {
-    db.insert(roomMembers).values({ roomId: room.id, userId }).run()
+    await db.insert(roomMembers).values({ roomId: room.id, userId })
   }
 
   return room
 }
 
-export function leaveRoom(roomId: number, userId: number) {
-  const room = db.select().from(rooms).where(eq(rooms.id, roomId)).get()
+export async function leaveRoom(roomId: number, userId: number) {
+  const [room] = await db.select().from(rooms).where(eq(rooms.id, roomId)).limit(1)
 
   if (!room) {
     return { status: 'not_found' as const }
@@ -78,11 +77,10 @@ export function leaveRoom(roomId: number, userId: number) {
     return { status: 'owner_cannot_leave' as const }
   }
 
-  const deletedMember = db
+  const [deletedMember] = await db
     .delete(roomMembers)
     .where(and(eq(roomMembers.roomId, roomId), eq(roomMembers.userId, userId)))
     .returning()
-    .get()
 
   if (!deletedMember) {
     return { status: 'not_member' as const }
@@ -91,7 +89,7 @@ export function leaveRoom(roomId: number, userId: number) {
   return { status: 'left' as const, room }
 }
 
-export function getJoinedRooms(userId: number, query: string = '') {
+export async function getJoinedRooms(userId: number, query: string = '') {
   const trimmedQuery = query.trim()
 
   const currentMember = alias(roomMembers, 'current_member')
@@ -119,10 +117,9 @@ export function getJoinedRooms(userId: number, query: string = '') {
     .leftJoin(allMembers, eq(allMembers.roomId, rooms.id))
     .where(and(...filters))
     .groupBy(rooms.id)
-    .all()
 }
 
-export function getUserRooms(userId: number, query: string = '') {
+export async function getUserRooms(userId: number, query: string = '') {
   const trimmedQuery = query.trim()
 
   const currentMember = alias(roomMembers, 'current_member')
@@ -133,6 +130,7 @@ export function getUserRooms(userId: number, query: string = '') {
   if (trimmedQuery.length > 0) {
     filters.push(like(rooms.name, `%${trimmedQuery}%`))
   }
+
   return db
     .select({
       id: rooms.id,
@@ -149,20 +147,19 @@ export function getUserRooms(userId: number, query: string = '') {
     .leftJoin(allMembers, eq(allMembers.roomId, rooms.id))
     .where(and(...filters))
     .groupBy(rooms.id)
-    .all()
 }
 
-export function isUserInRoom(userId: number, roomId: number): boolean {
-  const member = db
+export async function isUserInRoom(userId: number, roomId: number): Promise<boolean> {
+  const [member] = await db
     .select()
     .from(roomMembers)
     .where(and(eq(roomMembers.roomId, roomId), eq(roomMembers.userId, userId)))
-    .get()
+    .limit(1)
 
   return Boolean(member)
 }
 
-export function addMovieToWatchlist(data: {
+export async function addMovieToWatchlist(data: {
   roomId: number
   movieId: number
   title: string
@@ -170,54 +167,53 @@ export function addMovieToWatchlist(data: {
   posterPath?: string | null
   addedBy: number
 }) {
-  return db.insert(watchlist).values(data).returning().get()
+  const [addedItem] = await db.insert(watchlist).values(data).returning()
+
+  return addedItem
 }
 
-export function removeMovieFromWatchlist(roomId: number, movieId: number) {
-  const [deletedItem] = db
+export async function removeMovieFromWatchlist(roomId: number, movieId: number) {
+  const [deletedItem] = await db
     .delete(watchlist)
     .where(and(eq(watchlist.roomId, roomId), eq(watchlist.movieId, movieId)))
     .returning()
-    .all()
 
   return deletedItem ?? null
 }
 
-export function getUserRoomsWithMovies(userId: number, query: string = '') {
+export async function getUserRoomsWithMovies(userId: number, query: string = '') {
   const trimmed = query.trim()
 
-  return db.query.rooms
-    .findMany({
-      where: (r, { and, like }) => {
-        // Подзапрос: выбираем только те комнаты, где текущий пользователь состоит в room_members
-        const isMember = sql`${r.id} IN (
+  return db.query.rooms.findMany({
+    where: (r, { and, like }) => {
+      const isMember = sql`${r.id} IN (
         SELECT room_id FROM room_members WHERE user_id = ${userId}
       )`
 
-        if (trimmed.length > 0) {
-          return and(isMember, like(r.name, `%${trimmed}%`))
-        }
+      if (trimmed.length > 0) {
+        return and(isMember, like(r.name, `%${trimmed}%`))
+      }
 
-        return isMember
-      },
-      with: {
-        watchlist: {
-          columns: {
-            id: true,
-            movieId: true,
-            title: true,
-            posterPath: true,
-            status: true,
-            createdAt: true
-          }
+      return isMember
+    },
+    with: {
+      watchlist: {
+        columns: {
+          id: true,
+          movieId: true,
+          mediaType: true,
+          title: true,
+          posterPath: true,
+          status: true,
+          createdAt: true
         }
       }
-    })
-    .sync()
+    }
+  })
 }
 
-export function getRoomDetails(roomId: number) {
-  return db
+export async function getRoomDetails(roomId: number) {
+  const [room] = await db
     .select({
       id: rooms.id,
       name: rooms.name,
@@ -227,10 +223,19 @@ export function getRoomDetails(roomId: number) {
     })
     .from(rooms)
     .where(eq(rooms.id, roomId))
-    .get()
+    .limit(1)
+
+  return room
 }
 
-export function getRoomWatchlist(roomId: number, query: string = '') {
+export async function getRoomWatchlist(roomId: number, query: string = '') {
+  const trimmed = query.trim()
+  const filters = [eq(watchlist.roomId, roomId)]
+
+  if (trimmed.length > 0) {
+    filters.push(like(watchlist.title, `%${trimmed}%`))
+  }
+
   return db
     .select({
       id: watchlist.id,
@@ -243,20 +248,18 @@ export function getRoomWatchlist(roomId: number, query: string = '') {
       createdAt: watchlist.createdAt
     })
     .from(watchlist)
-    .where(and(eq(watchlist.roomId, roomId), like(watchlist.title, `%${query}%`)))
-    .all()
+    .where(and(...filters))
 }
 
-export function updateWatchlistItemStatus(params: {
+export async function updateWatchlistItemStatus(params: {
   roomId: number
   movieId: number
   mediaType?: MediaType
   status: WatchStatus
 }) {
   const mediaType = params.mediaType ?? 'movie'
-  console.log('Updating watchlist item status:', params)
 
-  const [updatedItem] = db
+  const [updatedItem] = await db
     .update(watchlist)
     .set({ status: params.status })
     .where(
@@ -267,7 +270,6 @@ export function updateWatchlistItemStatus(params: {
       )
     )
     .returning()
-    .all()
 
   return updatedItem ?? null
 }

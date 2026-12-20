@@ -7,17 +7,18 @@ import { isUserInRoom } from './room.service.js'
 
 export type MediaType = 'movie' | 'tv'
 
-export function rateMediaInRoom(params: {
+export async function rateMediaInRoom(params: {
   roomId: number
   userId: number
   movieId: number
   mediaType: MediaType
   rating: number
 }) {
-  if (!isUserInRoom(params.userId, params.roomId)) {
+  if (!(await isUserInRoom(params.userId, params.roomId))) {
     throw new Error('Вы не являетесь участником этой комнаты')
   }
-  const [saved] = db
+
+  const [saved] = await db
     .insert(watchlistRatings)
     .values({
       roomId: params.roomId,
@@ -39,17 +40,16 @@ export function rateMediaInRoom(params: {
       }
     })
     .returning()
-    .all()
 
   return saved
 }
 
-export function getMediaRatingsInRoom(
+export async function getMediaRatingsInRoom(
   roomId: number,
   movieId: number,
   mediaType: MediaType = 'movie'
 ) {
-  const rows = db
+  const rows = await db
     .select({
       userId: watchlistRatings.userId,
       username: users.username,
@@ -65,7 +65,6 @@ export function getMediaRatingsInRoom(
         eq(watchlistRatings.mediaType, mediaType)
       )
     )
-    .all()
 
   const average =
     rows.length > 0
@@ -78,7 +77,7 @@ export function getMediaRatingsInRoom(
   }
 }
 
-export function getAllRoomRatings(roomId: number) {
+export async function getAllRoomRatings(roomId: number) {
   return db
     .select({
       movieId: watchlistRatings.movieId,
@@ -90,20 +89,20 @@ export function getAllRoomRatings(roomId: number) {
     .from(watchlistRatings)
     .innerJoin(users, eq(watchlistRatings.userId, users.id))
     .where(eq(watchlistRatings.roomId, roomId))
-    .all()
 }
 
-export function deleteMediaRatingInRoom(params: {
+export async function deleteMediaRatingInRoom(params: {
   roomId: number
   userId: number
   movieId: number
   mediaType: MediaType
 }) {
-  if (!isUserInRoom(params.userId, params.roomId)) {
+  if (!(await isUserInRoom(params.userId, params.roomId))) {
     throw new Error('Вы не являетесь участником этой комнаты')
   }
 
-  db.delete(watchlistRatings)
+  await db
+    .delete(watchlistRatings)
     .where(
       and(
         eq(watchlistRatings.roomId, params.roomId),
@@ -112,5 +111,4 @@ export function deleteMediaRatingInRoom(params: {
         eq(watchlistRatings.mediaType, params.mediaType)
       )
     )
-    .run()
 }

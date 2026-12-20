@@ -37,7 +37,8 @@ export async function authRoutes(fastify: FastifyInstance) {
 
     const { username, email, password } = parse.data
 
-    const existingUser = findUserByLogin(email) || findUserByLogin(username)
+    const existingUser =
+      (await findUserByLogin(email)) || (await findUserByLogin(username))
     if (existingUser) {
       return reply.code(409).send({
         error: 'Пользователь с таким email или именем уже существует'
@@ -46,7 +47,7 @@ export async function authRoutes(fastify: FastifyInstance) {
 
     const passwordHash = await argon2.hash(password)
 
-    const newUser = createUser({
+    const newUser = await createUser({
       username,
       email,
       passwordHash,
@@ -74,7 +75,7 @@ export async function authRoutes(fastify: FastifyInstance) {
 
     const { email, password } = parse.data
 
-    const user = findUserByLogin(email)
+    const user = await findUserByLogin(email)
     if (!user) {
       return reply.code(401).send({ error: 'Неверная почта или пароль' })
     }

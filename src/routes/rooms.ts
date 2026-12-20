@@ -70,7 +70,7 @@ export async function roomsRoutes(fastify: FastifyInstance) {
       return reply.code(400).send({ error: 'Некорректный идентификатор комнаты' })
     }
 
-    const result = deleteRoom(roomId, request.user.id)
+    const result = await deleteRoom(roomId, request.user.id)
 
     if (result.status === 'not_found') {
       return reply.code(404).send({ error: 'Комната не найдена' })
@@ -114,7 +114,7 @@ export async function roomsRoutes(fastify: FastifyInstance) {
         return reply.code(400).send({ error: 'Некорректный идентификатор комнаты' })
       }
 
-      const result = leaveRoom(roomId, request.user.id)
+      const result = await leaveRoom(roomId, request.user.id)
 
       if (result.status === 'not_found') {
         return reply.code(404).send({ error: 'Комната не найдена' })
@@ -267,7 +267,7 @@ export async function roomsRoutes(fastify: FastifyInstance) {
       }
 
       try {
-        const result = rateMediaInRoom({
+        const result = await rateMediaInRoom({
           roomId,
           userId: request.user.id,
           movieId: parsed.data.movieId,
@@ -275,7 +275,7 @@ export async function roomsRoutes(fastify: FastifyInstance) {
           rating: parsed.data.rating
         })
 
-        const summary = getMediaRatingsInRoom(
+        const summary = await getMediaRatingsInRoom(
           roomId,
           parsed.data.movieId,
           parsed.data.mediaType
@@ -315,14 +315,14 @@ export async function roomsRoutes(fastify: FastifyInstance) {
     }
 
     try {
-      deleteMediaRatingInRoom({
+      await deleteMediaRatingInRoom({
         roomId,
         userId: request.user.id,
         movieId,
         mediaType
       })
 
-      const summary = getMediaRatingsInRoom(roomId, movieId, mediaType)
+      const summary = await getMediaRatingsInRoom(roomId, movieId, mediaType)
 
       // fastify.io?.to(`room_${roomId}`).emit('media_rated', {
       //   roomId,
@@ -357,7 +357,7 @@ export async function roomsRoutes(fastify: FastifyInstance) {
       return reply.code(403).send({ error: 'Нет доступа к этой комнате' })
     }
 
-    const summary = getMediaRatingsInRoom(roomId, movieId, mediaType)
+    const summary = await getMediaRatingsInRoom(roomId, movieId, mediaType)
     return reply.code(200).send(summary)
   })
 
@@ -373,7 +373,7 @@ export async function roomsRoutes(fastify: FastifyInstance) {
         return reply.code(403).send({ error: 'Нет доступа к этой комнате' })
       }
 
-      const ratings = getAllRoomRatings(roomId)
+      const ratings = await getAllRoomRatings(roomId)
       return reply.code(200).send({ ratings })
     }
   )
@@ -387,7 +387,7 @@ export async function roomsRoutes(fastify: FastifyInstance) {
       }
 
       try {
-        const roomItems = getRoomWatchlist(roomId)
+        const roomItems = await getRoomWatchlist(roomId)
         if (roomItems.length === 0) {
           return reply.code(200).send({ results: [] })
         }
