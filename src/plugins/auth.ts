@@ -13,6 +13,9 @@ async function authPluginInit(fastify: FastifyInstance) {
     cookie: {
       cookieName: 'token',
       signed: false
+    },
+    sign: {
+      expiresIn: '7d'
     }
   })
 

@@ -18,11 +18,14 @@ const loginSchema = z.object({
 
 const isProd = config.NODE_ENV === 'production'
 
+const SEVEN_DAYS_IN_SECONDS = 60 * 60 * 24 * 7
+
 const cookieOptions = {
   path: '/',
   httpOnly: true,
   secure: isProd,
-  sameSite: 'lax' as const
+  sameSite: 'lax' as const,
+  maxAge: SEVEN_DAYS_IN_SECONDS
 }
 
 export async function authRoutes(fastify: FastifyInstance) {
