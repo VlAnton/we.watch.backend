@@ -66,8 +66,8 @@ export async function socketPlugin(fastify: FastifyInstance) {
   io.on('connection', (socket: Socket) => {
     const user = socket.data.user
 
-    socket.on('join_room', (roomId: number) => {
-      if (isUserInRoom(user.id, Number(roomId))) {
+    socket.on('join_room', async (roomId: number) => {
+      if (await isUserInRoom(user.id, Number(roomId))) {
         socket.join(`room_${roomId}`)
         fastify.log.info(`Пользователь ${user.id} присоединился к сокету room_${roomId}`)
       } else {
