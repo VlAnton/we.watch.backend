@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tsx watch --conditions=development src/index.ts",
     "build": "tsc",
-    "start": "drizzle-kit push && node dist/index.js",
+    "start": "node dist/index.js",
     "lint": "eslint src",
     "lint:fix": "eslint src --fix",
     "format": "prettier --write \"src/**/*.{ts,js,json}\"",
